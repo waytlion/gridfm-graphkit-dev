@@ -166,6 +166,20 @@ E2E-vs-2-step mechanism (Pg ≈ f(D), curvature Δ, total vs allocation error, c
 - **l2 physics consistently trades voltage accuracy for residual** (2026-10-12): dispatch-only + l2 (s0+s1) vs
   dispatch-only (s0-s2): Res P 2.24→1.81, Res Q 1.18→0.74, Vm MAE 0.0071→0.011 (+55%); gap/Qg/Va unchanged. Same
   direction as default-model l2 s1 (Res P −14%, Res Q −20%, Vm +16%). Default + Qg MSE + l2: untested.
+- **Physics loss off, early tiny run** (2026-04-27, logged 2026-11-23; exp `Exp_Loss_Fct_tiny`, run `phy0`, tiny hs 12,
+  case118 h24, n=1, old loss args `lambda_load 0.8`, April metric pipeline → indicative only). `phy0` [0.5, 0.5, 0] vs
+  `case118_tiny_pg_1` [0.8, 1, 0.1]: Res P 78.7 vs 5.3 MW, Res Q 38.2 vs 2.0 MVAr, thermal viol. 3.2 vs 0.008 MVA;
+  opt gap 5.17 vs 5.02 %, Pg RMSE 10.8 vs 10.4 MW; Pd MAE 1.29 vs 2.55 MW (better without physics).
+  → physics term buys feasibility, not cost. Clean rerun on the final base config: exp `ablation_nophys` (2026-11-23).
+- **Physics loss off, final base config** (2026-11-26; case118 h24, 3 vs 3 seeds, physics weight 0.1→0, rest identical,
+  Qg MSE kept; ex-post AC-PF with Q limits; base = `final_e2e_qgmse`). Base → off, mean ± seed std:
+  - worse on all seeds (no range overlap): Vm RMSE 7.35±0.82 → 9.27±0.17 ·1e-3 p.u.; Va RMSE 0.73±0.02 → 0.83±0.07 deg;
+    |V| violation 0.3±0.4 → 30.1±3.1 % samples (elements 0.003 → 0.62 %; P99, seeds pooled, 3.2 → 7.2 ·1e-3 p.u.);
+    rebalanced gap 0.47±0.01 → 0.53±0.03 % (smallest margin: 0.486 base max vs 0.490 off min).
+  - ranges overlap: Pg RMSE 8.91±0.31 → 9.09±0.13 MW; thermal overload 57.8±2.5 → 54.5±7.0 % samples,
+    0.31±0.01 → 0.29±0.04 % elements. Raw gap (pooled mean) 4.31 → 4.34 %. Diverged 0 in both.
+  - → on this config the physics term mainly buys voltage feasibility; no measurable thermal effect.
+  - Outputs: `Thesis_Repo/exp1/results/_ablation_nophys/`, `exp1/thesis_plots/make_nophys_table.py` (table13 rows).
 - **Vm bounding destroys the violation signal at PQ buses**: correct at PV/REF (setpoints), wrong at PQ (voltage is a
   consequence). Fix (NOT implemented): bound only where `mask_dict["PV"] | mask_dict["REF"]`.
 - Tradeoff framing: predict Qg = best Qg accuracy + box enforceable, worst balance residual; derive = residual 0 at gen
@@ -180,6 +194,14 @@ E2E-vs-2-step mechanism (Pg ≈ f(D), curvature Δ, total vs allocation error, c
   +0.32 (n=9), +0.68 (n=7), +0.14 (n=6). Within small groups gap and Pg MAE sometimes disagreed in sign.
 - Loss weights `[0.75, 0.25, 0.1]` over `[BusMSE, GenMSE, Physics]` with `lambda_load 0.333` / `lambda_opf 0.667` →
   Pd/Vm/Va/Pg 0.25 each, by design (the per-variable E2E-vs-2-step comparison rests on this).
+  - 2026-11-14: + derived-Qg MSE (since 2026-10-08, `lambda_qg` default `lambda_opf/2` = 0.333, unset in all base
+    configs) → Qg also 0.25; data weights sum to 1.25. Equal = nominal coefficients only: terms are means over
+    different element sets (buses vs gens), Qg mean includes PQ rows with zero error (diluted), error scales differ.
+  - 2026-11-15, loss-term shares at end of training (last val `ST *` value × weight, `final_e2e_qgmse`, all 22 runs;
+    Vm part of `ST OPF MSE VmVa` via test `MSE PQ nodes - VM`): Vm 0.2–1.5 %, Va 0.3–31 % (case500 10–31 %),
+    Pg 25–83 %, physics + Qg 10–54 % → Vm (p.u., errors ~1e-3) barely enters the loss; lowest at h24.
+    Test Vm RMSE ≈ equal at PQ / PV / REF buses (e.g. case118 h6 s0 4.4 / 4.5 / 5.3e-3 p.u.) → E2E's Vm error is
+    not concentrated at generator setpoints or the sigmoid bound.
 - **LR collapse**: `ReduceLROnPlateau(factor=0.7, patience=5)` on "Validation loss" (`tasks/base_task.py`), threshold
   1e-4, cooldown 0, no min_lr. Observed 1e-4 → 1.1e-7…6.8e-7 (~19 decays / 200 epochs). Never tuned: `lr_HPO_h48`
   swept only initial lr; lr_patience 5 in 179/181 configs, lr_decay 0.7 in all. Don't recommend more capacity for
@@ -193,6 +215,19 @@ E2E-vs-2-step mechanism (Pg ≈ f(D), curvature Δ, total vs allocation error, c
   `append_time_features: false` (does NOT remove the temporal encoder) and drops the ratio 3.41 → 1.23, but its gap
   is worse (4.955 vs 4.295) → not a reason to disable them. Mechanism (plausible): temporal_split puts val/test later,
   periodic channels let a big model memorize the training period.
+- 2026-11-19, **checkpoint rule (best val vs last) does not explain the h1 Pd seed spread** (`final_e2e_qgmse`,
+  case14/118 h1, n = 3 seeds each; logged val metrics only, no last-ckpt test eval):
+  - all 6 runs train to the max step 57399 (no early stop); best-val step 53955–57399 → within the last ~6 % (LR collapsed).
+  - case118: test RMSE Pd 0.68 / 0.63 / 1.00 MW (s0/s1/s2); s2 best step = last step → identical weights under
+    either rule. Val Pd MSE best → last: 1.21 → 1.30, 1.02 → 0.99, 2.54 → 2.54 (×1e-4).
+  - case14: test RMSE Pd 0.28 / 0.32 / 0.33 MW; val Pd MSE best → last 6.75 → 7.99, 7.80 → 7.79, 8.69 → 8.38 (×1e-5)
+    → last ckpt would mostly worsen s0, not shrink the spread.
+  - → spread = seed-to-seed training outcome (case118 s2 converges ~2× worse in val Pd MSE), not selection.
+  - Seed CV of test RMSE Pd, all cells: case118 h1 26 %; all others 0.9–8.2 % (case14 h1 8.2 ≈ h6 6.3) → only
+    case118 h1 is an outlier. Its Pg CV = 1.0 % (s2 val Pg MSE 4.4 vs 4.9 / 5.0e-4) → dispatch unaffected.
+  - case118 h1 s2 val Pd MSE lags from epoch ~25 (86 vs 41 / 47e-4) and is still falling at the end (3.3 → 2.9 → 2.5e-4
+    over the last 50 epochs). Plausible, unverified: the LR schedule follows total val loss (Pg-dominated) → LR
+    collapses before s2's Pd catches up.
 - With `temporal_decoder: terminal` + `shared` heads + no step embedding all n steps get identical input+weights →
   same prediction n times. Guarded in code.
 
