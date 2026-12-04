@@ -237,6 +237,11 @@ E2E-vs-2-step mechanism (Pg ≈ f(D), curvature Δ, total vs allocation error, c
 - Per-step MASE of best TCN: t+1..t+12 ≈ 0.28-0.36, t+24 = 0.73.
 - Failed transformer runs were confounded (cross_attention decoder + no harmonic weighting; batch 4 vs 16). Clean-ish
   variants 4.7-5.2% vs TCN 4.22%.
+- **Thesis surrogate runs use 80/10/10, not 70/15/15** (2026-11-26, measured: `scenario_splits.json` of all 9
+  `surrogate_<case>_s{0,1,2}` in exp 721909303805710942, trained 2026-10-17 = the checkpoints in the eval logs):
+  train 0–21023, val 21024–23651, test 23652–26279. The retrain on config `202f155` never ran (no run with
+  train end 18395; no surrogate job on capella since 2026-11-13). Val overlaps the thesis test period (from 22338,
+  per config comment) by ~1300 h (~1/3) → checkpoint selection saw test hours; training did not.
 
 ---
 
