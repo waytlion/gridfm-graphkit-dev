@@ -268,21 +268,6 @@ class HeteroGridTemporalDatasetDisk(HeteroGridDatasetDisk):
         return data
 
     # ------------------------------------------------------------------
-    # Load-scenario mapping (for the datamodule's temporal split)
-    # ------------------------------------------------------------------
-
-    def get_window_load_scenarios(self) -> torch.Tensor:
-        """Return load_scenario_idx for each valid window sample.
-
-        For sample idx in [0, len()-1], the last window timestep is idx+W-1.
-        -> idx+W-1 ranges from W-1 to S-n-1 (inclusive).
-        -> Python slice [W-1 : S-n] gives indices W-1..S-n-1 (right-exclusive).
-        """
-        return self.load_scenarios[
-            self.window_size - 1 : self._total_scenarios - self.forecast_horizon
-        ]
-
-
 # ======================================================================
 # Collation
 # ======================================================================
